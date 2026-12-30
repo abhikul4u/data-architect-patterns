@@ -74,6 +74,8 @@ public class ZeroDowntimeMigration {
                 "ALTER TABLE pay_live ALTER COLUMN id_new SET NOT NULL",       // the validated rule saves a scan
                 "ALTER TABLE pay_live DROP CONSTRAINT id_new_set",
                 "DROP TRIGGER fill_id_new ON pay_live",
+                "ALTER SEQUENCE pay_live_id_seq AS bigint OWNED BY pay_live.id_new",   // or it is dropped with the old column
+                "ALTER TABLE pay_live ALTER COLUMN id_new SET DEFAULT nextval('pay_live_id_seq')",
                 "ALTER TABLE pay_live DROP COLUMN id",
                 "ALTER TABLE pay_live RENAME COLUMN id_new TO id",
                 "ALTER TABLE pay_live ADD CONSTRAINT pay_live_pkey PRIMARY KEY USING INDEX pay_live_id_new");
@@ -124,10 +126,9 @@ public class ZeroDowntimeMigration {
 
     static void keepPaying() {
         try (Connection c = DriverManager.getConnection(URL);
-             PreparedStatement q = c.prepareStatement("INSERT INTO pay_live (id, merchant_id, paise) VALUES (?, 7, 100)")) {
-            for (int id = ROWS + 1; !stop.get(); id++) {
+             PreparedStatement q = c.prepareStatement("INSERT INTO pay_live (merchant_id, paise) VALUES (7, 100)")) {
+            while (!stop.get()) {
                 long t = System.nanoTime();
-                q.setInt(1, id);
                 q.executeUpdate();
                 slowestWrite.accumulateAndGet(System.nanoTime() - t, Math::max);
                 written.incrementAndGet();
@@ -155,8 +156,9 @@ public class ZeroDowntimeMigration {
 
     static void setUp(Connection c) throws SQLException {
         run(c, "DROP TABLE IF EXISTS pay_live");
-        run(c, "CREATE TABLE pay_live (id integer PRIMARY KEY, merchant_id integer NOT NULL, paise bigint NOT NULL)");
+        run(c, "CREATE TABLE pay_live (id serial PRIMARY KEY, merchant_id integer NOT NULL, paise bigint NOT NULL)");
         run(c, "INSERT INTO pay_live SELECT g, g % 20000, 100 FROM generate_series(1, " + ROWS + ") g");
+        run(c, "SELECT setval('pay_live_id_seq', " + ROWS + ")");
         run(c, "VACUUM ANALYZE pay_live");
         System.out.println("table size before: " + one(c, "SELECT pg_size_pretty(pg_total_relation_size('pay_live'))"));
     }
@@ -166,7 +168,8 @@ public class ZeroDowntimeMigration {
         String type = one(c, "SELECT format_type(atttypid, atttypmod) FROM pg_attribute WHERE attrelid = 'pay_live'::regclass AND attname = 'id'");
         System.out.println("payments expected " + expected + ", found " + found + ", key type " + type
                 + ", size now " + one(c, "SELECT pg_size_pretty(pg_total_relation_size('pay_live'))"));
-        if (expected != found || !"bigint".equals(type)) throw new AssertionError("the migration lost something");
+        String counter = one(c, "SELECT format_type(seqtypid, NULL) FROM pg_sequence WHERE seqrelid = 'pay_live_id_seq'::regclass");
+        if (expected != found || !"bigint".equals(type) || !"bigint".equals(counter)) throw new AssertionError("the migration lost something");
         run(c, "DROP TABLE pay_live");
     }
 
