@@ -16,7 +16,13 @@ jobs:
     env:
       PG_TAG: ${{ matrix.pg }}
     steps:
-      - uses: actions/checkout@v4
+      # Plain git instead of actions/checkout: this repository uses SHA-256 commits,
+      # which the checkout action could not fetch.
+      - name: Get the code
+        run: |
+          git clone --no-checkout "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" .
+          git fetch origin "$GITHUB_REF"
+          git checkout --detach FETCH_HEAD
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
