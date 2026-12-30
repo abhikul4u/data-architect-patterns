@@ -1,0 +1,15 @@
+# One local PostgreSQL with pgvector for every post. For learning only: fixed password, local port.
+services:
+  db:
+    image: pgvector/pgvector:${PG_TAG:-pg16}
+    environment:
+      POSTGRES_USER: lab
+      POSTGRES_PASSWORD: lab
+      POSTGRES_DB: lab
+    ports: ["127.0.0.1:5432:5432"]
+    shm_size: 1gb            # room for parallel index builds
+    volumes: ["./:/work:ro"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lab -d lab"]
+      interval: 2s
+      retries: 30
