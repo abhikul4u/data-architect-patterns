@@ -1,4 +1,4 @@
-# One local PostgreSQL with pgvector for every post. For learning only: fixed password, local port.
+# One local PostgreSQL with pgvector, and a small Redis, for every post. For learning only: fixed password, local port.
 services:
   db:
     image: pgvector/pgvector:${PG_TAG:-pg16}
@@ -11,5 +11,13 @@ services:
     volumes: ["./:/work:ro"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U lab -d lab"]
+      interval: 2s
+      retries: 30
+  cache:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru"]
+    ports: ["127.0.0.1:6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
       interval: 2s
       retries: 30

@@ -6,7 +6,8 @@ Every number in a post comes from a script here. Only posts with something to ru
 | Folder | Post | What it shows |
 |---|---|---|
 | [00-why-data](00-why-data) | Data Architecture: Why Data Outlives Code | What schema changes cost, and who waits |
-| [01-choosing-a-database](01-choosing-a-database) | Choosing a Database | The lost-update race, six data shapes in one PostgreSQL, vector recall |
+| [01-choosing-a-database](01-choosing-a-database) | Choosing a Database | The lost-update race, six data shapes in one PostgreSQL, vector recall, index and cache costs |
+| [02-modeling-and-evolution](02-modeling-and-evolution) | Data Modeling and Schema Evolution | Key choice, embed or reference, a key change with no visible downtime |
 
 ## Run it
 
@@ -16,6 +17,7 @@ You need Docker and Java 21.
 docker compose up -d --wait
 ./run.sh 00
 ./run.sh 01
+./run.sh 02
 ```
 
 The scripts drop and recreate their own tables, so point them only at this throwaway database.

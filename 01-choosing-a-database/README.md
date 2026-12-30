@@ -6,6 +6,7 @@
 | `02_recall.sql` | How many of the true nearest neighbors does the vector index find? |
 | `03_cost_of_indexes.sql` | What does each index add to every write? |
 | `RoundTrips.java` | What does chattiness cost? 100 reads in 100 trips versus one trip. |
+| `CacheOrIndex.java` | Is a cache faster than an indexed lookup, and than a heavy report? |
 | `TransferRace.java` | What happens when 200 withdrawals race for a wallet that can cover 100? Fails if the conditional update is ever wrong. |
 
 `./run.sh 01` runs all of them, SQL first.

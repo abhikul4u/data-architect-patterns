@@ -30,3 +30,4 @@ jobs:
       - run: docker compose up -d --wait
       - run: ./run.sh 00
       - run: ./run.sh 01
+      - run: ./run.sh 02
