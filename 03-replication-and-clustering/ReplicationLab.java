@@ -20,7 +20,9 @@ public class ReplicationLab {
             hotWallet();
             readYourWrites();
             reportOnReplica();
-            for (int run = 1; run <= 3; run++) failover(run, false);
+            long lostInAll = 0;                       // one lucky run may lose nothing, three in a row will not
+            for (int run = 1; run <= 3; run++) lostInAll += failover(run, false);
+            check(lostInAll > 0, "expected the asynchronous copy to lose something");
             for (int run = 1; run <= 3; run++) failover(run, true);
             wrongStandby();
             splitBrain();
@@ -180,7 +182,7 @@ public class ReplicationLab {
     }
 
     // ---------- 5. The primary dies while customers pay. How many confirmed payments are gone?
-    static void failover(int run, boolean sync) throws Exception {
+    static long failover(int run, boolean sync) throws Exception {
         if (run == 1) title("5. Failover while 8 customers pay, copy one far city away, " + (sync ? "synchronous" : "asynchronous"));
         lab("up");
         distance("n2", FAR_CITY);
@@ -205,7 +207,7 @@ public class ReplicationLab {
         System.out.printf("run %d: %,d payments confirmed, %d of them lost, new primary took its first write after %.1f s%n",
                 run, confirmed.size(), lost, seconds);
         if (sync) check(lost == 0, "a confirmed synchronous payment must survive");
-        else check(lost > 0, "expected the asynchronous copy to lose something");
+        return lost;
     }
 
     // ---------- 5b. "Any one of two" confirmed every payment. Which standby is safe to promote?
