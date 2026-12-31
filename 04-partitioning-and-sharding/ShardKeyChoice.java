@@ -50,8 +50,35 @@ public class ShardKeyChoice {
         System.out.printf("1,024 buckets and a map:     %.1f%%, in %d whole buckets%n", table / 10_000.0, load[4]);
         if (mod < 700_000 || table > 250_000) throw new AssertionError("unexpected movement");
 
+        System.out.println("\n400 clinics on 8 servers, one of them has 30% of the traffic");
+        double[] clinic = new double[400], curve = zipf(399, 0.7);
+        clinic[0] = 0.30;
+        for (int i = 1; i < 400; i++) clinic[i] = 0.70 * (curve[i - 1] - (i == 1 ? 0 : curve[i - 2]));
+        giant("everybody by hash", clinic, 0);
+        giant("the giant on 1 server of its own", clinic, 1);
+        giant("the giant split over 3 servers", clinic, 3);
+
         System.out.println("\nOne question to N servers, each slow once in 100 (calculated)");
         for (int n : new int[]{1, 4, 16, 64, 100}) System.out.printf("%3d servers: %.0f%% of the questions are slow%n", n, 100 * (1 - Math.pow(0.99, n)));
+    }
+
+    /** Gives the giant (clinic 0) some servers of its own and places the others, largest first, on the emptiest of the rest. */
+    static void giant(String name, double[] clinic, int own) {
+        double[] load = new double[SHARDS];
+        int neighbors = 0;
+        for (int s = 0; s < own; s++) load[s] = clinic[0] / own;
+        int home = bucket(0) % SHARDS;
+        if (own == 0) load[home] = clinic[0];
+        for (int i = 1; i < clinic.length; i++) {
+            int s = own;
+            if (own == 0) s = bucket(i) % SHARDS;
+            else for (int x = own; x < SHARDS; x++) if (load[x] < load[s]) s = x;
+            load[s] += clinic[i];
+            if (own == 0 && s == home) neighbors++;
+        }
+        System.out.printf("%-34s busiest server %4.1f%%, clinics that share a server with the giant: %d, busiest server without the giant %4.1f%%%n", name,
+                100 * Arrays.stream(load).max().getAsDouble(), neighbors,
+                100 * java.util.stream.IntStream.range(0, SHARDS).filter(x -> own == 0 ? x != home : x >= own).mapToDouble(x -> load[x]).max().getAsDouble());
     }
 
     static int bucket(int key) { return (int) Long.remainderUnsigned(hash(key), BUCKETS); }

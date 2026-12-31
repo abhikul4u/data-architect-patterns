@@ -40,6 +40,29 @@ SELECT round_no, x.* FROM generate_series(0, 3) round_no, LATERAL (
 SELECT many('SELECT * FROM pay_plain WHERE id = $1', 5000 + round_no * 0)                       AS one_table_ms,
        many('SELECT * FROM pay_part  WHERE id = $1', 5000 + round_no * 0)                       AS partitions_ms,
        many('SELECT * FROM pay_part  WHERE id = $1 AND paid_at >= ''2026-06-01'' AND paid_at < ''2026-07-01''', 5000 + round_no * 0) AS partitions_with_month_ms) x;
+\echo '=== B2. The last 10 payments of one customer, the most common screen'
+SELECT round_no, x.* FROM generate_series(0, 3) round_no, LATERAL (
+SELECT many('SELECT max(paise) FROM (SELECT paise FROM pay_plain WHERE customer_id = $1 % 200000 + 1 ORDER BY paid_at DESC LIMIT 10) t', 2000 + round_no * 0) AS one_table_ms,
+       many('SELECT max(paise) FROM (SELECT paise FROM pay_part  WHERE customer_id = $1 % 200000 + 1 ORDER BY paid_at DESC LIMIT 10) t', 2000 + round_no * 0) AS partitions_ms) x;
+\echo '=== B3. Add 200,000 payments of December, three times each'
+\timing on
+INSERT INTO pay_plain SELECT 7000000 + i, '2026-12-15', i, 100 FROM generate_series(1, 200000) i;
+INSERT INTO pay_part  SELECT 7000000 + i, '2026-12-15', i, 100 FROM generate_series(1, 200000) i;
+INSERT INTO pay_plain SELECT 7300000 + i, '2026-12-16', i, 100 FROM generate_series(1, 200000) i;
+INSERT INTO pay_part  SELECT 7300000 + i, '2026-12-16', i, 100 FROM generate_series(1, 200000) i;
+INSERT INTO pay_plain SELECT 7600000 + i, '2026-12-17', i, 100 FROM generate_series(1, 200000) i;
+INSERT INTO pay_part  SELECT 7600000 + i, '2026-12-17', i, 100 FROM generate_series(1, 200000) i;
+\timing off
+\echo '=== B4. The same month total when rows were NOT stored in time order'
+CREATE TABLE pay_mixed AS SELECT * FROM pay_plain ORDER BY customer_id;
+CREATE INDEX ON pay_mixed (paid_at);
+VACUUM ANALYZE pay_mixed;
+\timing on
+SELECT sum(paise) FROM pay_mixed WHERE paid_at >= '2026-06-01' AND paid_at < '2026-07-01' \g (format=unaligned tuples_only)
+\g (format=unaligned tuples_only)
+\g (format=unaligned tuples_only)
+\timing off
+DROP TABLE pay_mixed;
 \echo '=== C. A new row must be unique by itself: the rule the partitioned table cannot give'
 DO $$ BEGIN
   ALTER TABLE pay_part ADD UNIQUE (id);
