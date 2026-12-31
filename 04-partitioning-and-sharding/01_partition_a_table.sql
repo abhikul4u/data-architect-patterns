@@ -35,9 +35,11 @@ BEGIN
   FOR i IN 1..n LOOP EXECUTE q INTO r USING (i * 5987 % 6000000 + 1)::bigint; END LOOP;
   RETURN round((extract(epoch FROM clock_timestamp() - t) * 1000 / n)::numeric, 4);
 END $$;
-SELECT many('SELECT * FROM pay_plain WHERE id = $1', 5000)                       AS one_table_ms,
-       many('SELECT * FROM pay_part  WHERE id = $1', 5000)                       AS partitions_ms,
-       many('SELECT * FROM pay_part  WHERE id = $1 AND paid_at >= ''2026-06-01'' AND paid_at < ''2026-07-01''', 5000) AS partitions_with_month_ms;
+-- The first round only warms the cache. Look at the other three.
+SELECT round_no, x.* FROM generate_series(0, 3) round_no, LATERAL (
+SELECT many('SELECT * FROM pay_plain WHERE id = $1', 5000 + round_no * 0)                       AS one_table_ms,
+       many('SELECT * FROM pay_part  WHERE id = $1', 5000 + round_no * 0)                       AS partitions_ms,
+       many('SELECT * FROM pay_part  WHERE id = $1 AND paid_at >= ''2026-06-01'' AND paid_at < ''2026-07-01''', 5000 + round_no * 0) AS partitions_with_month_ms) x;
 \echo '=== C. A new row must be unique by itself: the rule the partitioned table cannot give'
 DO $$ BEGIN
   ALTER TABLE pay_part ADD UNIQUE (id);
