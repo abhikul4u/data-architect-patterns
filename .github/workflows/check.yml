@@ -31,3 +31,4 @@ jobs:
       - run: ./run.sh 00
       - run: ./run.sh 01
       - run: ./run.sh 02
+      - run: ./run.sh 03

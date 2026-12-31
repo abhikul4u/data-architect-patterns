@@ -13,6 +13,13 @@ services:
       test: ["CMD-SHELL", "pg_isready -U lab -d lab"]
       interval: 2s
       retries: 30
+  ha:                        # post 3 only: a room for three more PostgreSQL servers, started by lab.sh
+    image: pgvector/pgvector:${PG_TAG:-pg16}
+    user: postgres
+    entrypoint: ["sleep", "infinity"]
+    init: true
+    ports: ["127.0.0.1:5441-5443:5441-5443"]
+    volumes: ["./:/work:ro"]
   cache:
     image: redis:7-alpine
     command: ["redis-server", "--save", "", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru"]

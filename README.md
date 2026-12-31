@@ -8,6 +8,7 @@ Every number in a post comes from a script here. Only posts with something to ru
 | [00-why-data](00-why-data) | Data Architecture: Why Data Outlives Code | What schema changes cost, and who waits |
 | [01-choosing-a-database](01-choosing-a-database) | Choosing a Database | The lost-update race, six data shapes in one PostgreSQL, vector recall, index and cache costs |
 | [02-modeling-and-evolution](02-modeling-and-evolution) | Data Modeling and Schema Evolution | Key choice, embed or reference, a key change with no visible downtime |
+| [03-replication-and-clustering](03-replication-and-clustering) | Replication and Clustering | What a copy costs, stale reads, failover that loses payments, split brain, two primaries |
 
 ## Run it
 
@@ -18,6 +19,7 @@ docker compose up -d --wait
 ./run.sh 00
 ./run.sh 01
 ./run.sh 02
+./run.sh 03
 ```
 
 The scripts drop and recreate their own tables, so point them only at this throwaway database.
