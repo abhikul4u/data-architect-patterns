@@ -155,12 +155,25 @@ public class ReplicationLab {
             run(primary, "VACUUM payment");                                         // removes rows the report may still need
             String id = one(primary, "INSERT INTO payment (wallet, paise) VALUES (1, 100) RETURNING id");
             long t = System.nanoTime();
-            Thread.sleep(8_000);
+            Thread.sleep(5_500);
+            // A commit that waits until the replica SHOWS the row now waits for the report as well.
+            synchronous(primary, "FIRST 1 (n2)");
+            Future<?> strict = background(() -> {
+                try (Connection c = open(1)) {
+                    run(c, "SET synchronous_commit = remote_apply");
+                    run(c, "INSERT INTO payment (wallet, paise) VALUES (1, 100)");
+                }
+            });
+            boolean blocked = false;
+            try { strict.get(2, TimeUnit.SECONDS); } catch (TimeoutException e) { blocked = true; }
+            System.out.println("a remote_apply payment is stuck behind the report: " + blocked);
+            check(blocked, "remote_apply must wait for the replay, and the replay waits for the report");
             boolean hidden = one(customer, "SELECT id FROM payment WHERE id = " + id) == null;
             report.rollback();                                                      // the report ends
             while (one(customer, "SELECT id FROM payment WHERE id = " + id) == null) Thread.sleep(5);
             System.out.printf("new payment invisible to every reader of this replica for %.1f s%n", (System.nanoTime() - t) / 1e9);
             check(hidden, "the report should have stopped the replay");
+            strict.get(10, TimeUnit.SECONDS);
         }
     }
 
@@ -180,7 +193,7 @@ public class ReplicationLab {
         lab("crash", "n1");
         lab("promote", "n2");
         Connection c = null;
-        while (c == null) try { c = open(2); run(c, "INSERT INTO payment (wallet, paise) VALUES (0, 0)"); }
+        while (c == null) try { c = DriverManager.getConnection(bothServers()); run(c, "INSERT INTO payment (wallet, paise) VALUES (0, 0)"); }
             catch (SQLException notYet) { c = null; Thread.sleep(20); }
         double seconds = (System.nanoTime() - crash) / 1e9;
         customers.shutdownNow();
@@ -358,6 +371,12 @@ public class ReplicationLab {
     static Connection open(int node) throws SQLException { return open(node, "lab"); }
     static Connection open(int node, String db) throws SQLException {
         return DriverManager.getConnection("jdbc:postgresql://" + HOST + ":" + (5440 + node) + "/" + db + "?user=lab&password=lab&connectTimeout=5");
+    }
+
+    /** The driver tries both servers and keeps the one that accepts writes, so no address changes after a failover. */
+    static String bothServers() {
+        return "jdbc:postgresql://" + HOST + ":5441," + HOST + ":5442/lab"
+                + "?targetServerType=primary&connectTimeout=5&user=lab&password=lab";
     }
 
     static void run(Connection c, String sql) throws SQLException { try (Statement s = c.createStatement()) { s.execute(sql); } }
