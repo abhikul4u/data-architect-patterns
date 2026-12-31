@@ -4,7 +4,7 @@ import java.util.concurrent.*;
 import java.util.concurrent.atomic.*;
 
 /**
- * Eight experiments on three real PostgreSQL servers (see lab.sh): what a copy costs, how stale it is,
+ * Nine experiments on three real PostgreSQL servers (see lab.sh): what a copy costs, how stale it is,
  * what a failover loses, and how two primaries come to disagree.
  * It measures, and it fails when a rule from the post does not hold.
  */
@@ -22,6 +22,7 @@ public class ReplicationLab {
             reportOnReplica();
             for (int run = 1; run <= 3; run++) failover(run, false);
             for (int run = 1; run <= 3; run++) failover(run, true);
+            wrongStandby();
             splitBrain();
             standbyGone();
             twoPrimaries();
@@ -48,10 +49,11 @@ public class ReplicationLab {
             System.out.printf("one near, one far: wait for both %.2f, wait for any one %.2f%n", both, any);
             check(any * 4 < both, "a quorum should follow the nearest copy, not the farthest");
 
+            synchronous(c, "");
             long before = Long.parseLong(one(c, "SELECT pg_current_wal_lsn() - '0/0'::pg_lsn"));
-            run(c, "INSERT INTO payment (wallet, paise) SELECT i, 100 FROM generate_series(1, 100000) i");
+            for (int i = 0; i < 20_000; i++) run(c, "INSERT INTO payment (wallet, paise) VALUES (1, 100)");   // one transaction each
             long after = Long.parseLong(one(c, "SELECT pg_current_wal_lsn() - '0/0'::pg_lsn"));
-            System.out.printf("log sent to EACH copy per payment row: %d bytes%n", (after - before) / 100_000);
+            System.out.printf("log sent to EACH copy per payment: %d bytes%n", (after - before) / 20_000);
         }
     }
 
@@ -204,6 +206,32 @@ public class ReplicationLab {
                 run, confirmed.size(), lost, seconds);
         if (sync) check(lost == 0, "a confirmed synchronous payment must survive");
         else check(lost > 0, "expected the asynchronous copy to lose something");
+    }
+
+    // ---------- 5b. "Any one of two" confirmed every payment. Which standby is safe to promote?
+    static void wrongStandby() throws Exception {
+        title("5b. Any one of two standbys confirms. The primary dies. Promote which one?");
+        lab("up");
+        distance("n2", NEXT_ZONE);
+        distance("n3", FAR_CITY);
+        try (Connection c = open(1)) {
+            createPayments(c);
+            synchronous(c, "ANY 1 (n2, n3)");
+        }
+        Set<Long> confirmed = ConcurrentHashMap.newKeySet();
+        ExecutorService customers = payUntilItFails(1, confirmed);
+        Thread.sleep(3_000);
+        lab("crash", "n1");
+        customers.shutdownNow();
+        customers.awaitTermination(5, TimeUnit.SECONDS);
+        Thread.sleep(500);                                                          // both apply what they received
+        try (Connection near = open(2); Connection far = open(3)) {
+            String ahead = one(near, "SELECT pg_last_wal_receive_lsn() - '" + one(far, "SELECT pg_last_wal_receive_lsn()") + "'::pg_lsn");
+            long lostNear = missingOn(near, confirmed), lostFar = missingOn(far, confirmed);
+            System.out.printf("%,d confirmed; near standby misses %d, far standby misses %d; near is %s bytes ahead%n",
+                    confirmed.size(), lostNear, lostFar, ahead);
+            check(lostNear == 0 && lostFar > 0, "only the most advanced standby is safe to promote");
+        }
     }
 
     // ---------- 6. The old primary was not dead
