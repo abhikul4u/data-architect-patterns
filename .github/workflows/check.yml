@@ -8,7 +8,7 @@ jobs:
   scripts:
     # Checks that every script works and every rule holds. It does not judge speed.
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -33,3 +33,4 @@ jobs:
       - run: ./run.sh 01
       - run: ./run.sh 02
       - run: ./run.sh 03
+      - run: ./run.sh 04
