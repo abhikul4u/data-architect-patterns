@@ -48,7 +48,15 @@ public class WhoWaits {
                     return "done";
                 } catch (SQLException e) { return "gave up (" + e.getSQLState() + ")"; }
             });
-            Thread.sleep(100);
+            boolean queued = false;                          // a slow machine needs longer, so ask instead of guessing
+            while (!queued && !alter.isDone()) {
+                try (Statement s = slow.createStatement(); ResultSet r = s.executeQuery(
+                        "SELECT count(*) > 0 FROM pg_locks WHERE relation = 'payments'::regclass AND NOT granted")) {
+                    r.next();
+                    queued = r.getBoolean(1);
+                }
+                Thread.sleep(5);
+            }
             Future<Long> read = pool.submit(() -> {
                 long t = System.nanoTime();
                 try (Statement s = reader.createStatement()) { s.executeQuery("SELECT paise FROM payments WHERE id = 7").close(); }
